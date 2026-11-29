@@ -35,6 +35,7 @@ def test_au_remittance_emails_are_non_transaction_notices(html, email_type):
     assert parsed.email_type == email_type
     assert parsed.transaction is None
     assert parsed.statement is None
+    assert parsed.notice
 
 
 def test_au_welcome_kit_email_is_not_a_notice():

@@ -517,7 +517,7 @@ class IciciCcUsageControlNoticeParser(BaseEmailParser):
             and "manage credit card usage" in normalized
         ):
             raise ParseError("Not an ICICI CC usage-control notice.")
-        return ParsedEmail(email_type=self.email_type, bank=self.bank)
+        return ParsedEmail(email_type=self.email_type, bank=self.bank, notice=True)
 
 
 class IciciStatementEmailParser(BaseEmailParser):
