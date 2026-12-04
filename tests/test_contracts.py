@@ -3,10 +3,25 @@
 from datetime import date, time
 from decimal import Decimal
 
+import pytest
 from bank_email_parser.api import parse_email
 from bank_email_parser.exceptions import ParseError
 from bank_email_parser.models import Money, ParsedEmail, TransactionAlert
+from bank_email_parser.parsers import PARSERS
 from bank_email_parser.parsers.base import BaseEmailParser, parse_with_parsers
+
+# Each email that reports a card-bill payment, with the identity that its SMS
+# twin in bank-sms-parser declares. The two messages report one event, so the
+# consumer can merge them only when both declare the same identity.
+_CARD_PAYMENT_SMS_TWIN_IDENTITY = (
+    ("equitas", "equitas_cc_payment_alert", "counterparty"),
+    ("hsbc", "hsbc_cc_credit_alert", "counterparty"),
+    ("icici", "icici_cc_payment_alert", "card_mask"),
+    ("icici", "icici_cc_upi_payment_alert", "card_mask"),
+    ("idfc", "idfc_cc_credit_alert", "card_mask"),
+    ("indusind", "indusind_cc_payment_alert", "none"),
+    ("slice", "slice_cc_payment_alert", "none"),
+)
 
 
 def test_equitas_parser_populates_transaction_time() -> None:
@@ -161,6 +176,17 @@ def test_slice_cc_payment_alert_declares_identifies_by_none() -> None:
     assert result.transaction is not None
     assert result.transaction.counterparty == "Payment received"
     assert result.transaction.card_mask is None
+
+
+@pytest.mark.parametrize(
+    ("bank", "email_type", "sms_identifies_by"), _CARD_PAYMENT_SMS_TWIN_IDENTITY
+)
+def test_card_payment_email_declares_the_identity_of_its_sms_twin(
+    bank: str, email_type: str, sms_identifies_by: str
+) -> None:
+    parser = next(p for p in PARSERS[bank].parsers if p.email_type == email_type)
+
+    assert parser.identifies_by == sms_identifies_by
 
 
 def test_parse_with_parsers_reuses_prepared_html_across_fallbacks(monkeypatch) -> None:

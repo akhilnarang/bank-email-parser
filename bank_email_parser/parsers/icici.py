@@ -121,6 +121,9 @@ class IciciCcUpiPaymentAlertParser(BaseEmailParser):
 
     bank = "icici"
     email_type = "icici_cc_upi_payment_alert"
+    # You pay your own card bill, so this alert names no merchant. The
+    # card mask shows which payment it reports.
+    identifies_by = "card_mask"
 
     _pattern = re.compile(
         r"Payment\s+of\s+"
