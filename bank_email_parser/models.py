@@ -90,6 +90,14 @@ class ParsedEmail(BaseModel):
     statement: StatementSummary | None = None
     password_hint: str | None = None
 
+    notice: bool = False
+    """The email is a known message that carries no money event.
+
+    A notice has no transaction and no statement. The consumer records the
+    email and adds no ledger row. An empty result without this flag is a
+    parse that found nothing.
+    """
+
     ledger_role: Literal["primary", "provisional", "restatement", "completion"] = (
         "primary"
     )
@@ -127,9 +135,11 @@ class ParsedEmail(BaseModel):
     """
 
     @model_validator(mode="after")
-    def _role_requires_transaction(self) -> ParsedEmail:
+    def _check_payload(self) -> ParsedEmail:
         if self.ledger_role != "primary" and self.transaction is None:
             raise ValueError(
                 f"ledger_role={self.ledger_role!r} is meaningless without a transaction"
             )
+        if self.notice and (self.transaction is not None or self.statement is not None):
+            raise ValueError("a notice must not carry a transaction or a statement")
         return self
