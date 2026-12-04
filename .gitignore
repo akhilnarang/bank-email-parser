@@ -21,3 +21,4 @@ wheels/
 
 # Some unsanitized test data
 data/
+.humanlayer/
