@@ -204,10 +204,13 @@ class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
     here confirmed from the beneficiary's side); modelling it as a credit
     would falsely imply the user received funds. The body carries no
     account mask or balance; the beneficiary name is the counterparty and
-    the UTR is the reference, so the consumer can dedupe against the
-    matching NEFT debit by UTR. The shared
+    the UTR is the reference. The shared
     ``idfc_account_neft_beneficiary_credit_alert`` email_type keeps the
     SMS and email confirmations of the same transfer on one event name.
+
+    The NEFT debit alert records the event. This message is the settlement
+    of the same debit, so its ``ledger_role`` is ``completion``. It opens no
+    row. The consumer writes its UTR onto the one matching NEFT debit.
     """
 
     bank = "idfc"
@@ -238,6 +241,7 @@ class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
         return ParsedEmail(
             email_type=self.email_type,
             bank=self.bank,
+            ledger_role="completion",
             transaction=TransactionAlert(
                 direction="debit",
                 amount=Money(amount=amount),
