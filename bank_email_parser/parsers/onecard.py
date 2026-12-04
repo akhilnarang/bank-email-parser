@@ -108,6 +108,10 @@ class OnecardCcStatementParser(BaseEmailParser):
     The email body carries the total due, minimum due, and payment due date as
     three parallel columns. No card mask or statement period is surfaced in the
     body, so those fields remain ``None``.
+
+    When nothing is due, the body shows "--" in place of the due date. The
+    parser then sets no due date. A missing due date with a non-zero total is
+    still an error.
     """
 
     bank = "onecard"
@@ -132,7 +136,7 @@ class OnecardCcStatementParser(BaseEmailParser):
         re.IGNORECASE,
     )
     _due_date_pattern = re.compile(
-        r"Payment\s+due\s+date\s*:?\s*(?P<date>\d{1,2}\s+\w+,?\s+\d{4})",
+        r"Payment\s+due\s+date\s*:?\s*(?:(?P<date>\d{1,2}\s+\w+,?\s+\d{4})|(?P<none>--))",
         re.IGNORECASE,
     )
 
@@ -159,8 +163,11 @@ class OnecardCcStatementParser(BaseEmailParser):
         if minimum_match := self._minimum_pattern.search(text):
             minimum_amount = parse_amount(minimum_match.group("amount"))
 
-        due_date = parse_date(due_date_match.group("date"))
-        if due_date is None:
+        due_date = None
+        if due_date_match.group("none"):
+            if total_amount != 0:
+                raise ParseError("OneCard statement has a total due but no due date.")
+        elif (due_date := parse_date(due_date_match.group("date"))) is None:
             raise ParseError(
                 f"Could not parse due date: {due_date_match.group('date')!r}"
             )

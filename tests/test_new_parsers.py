@@ -2637,6 +2637,27 @@ class TestOnecardCcStatementParser:
         result = parse_email("onecard", html)
         assert result.email_type != "onecard_cc_statement"
 
+    @pytest.mark.parametrize(("total", "parses"), [("0.00", True), ("148.00", False)])
+    def test_dash_due_date_parses_only_when_nothing_is_due(self, total, parses):
+        html = (
+            "<html><body>"
+            "<p>Your BOBCARD One Credit Card statement for October 2099</p>"
+            f'<p>Total amount due</p><p class="amount">&#8377; {total}</p>'
+            '<p>Minimum amount due</p><p class="amount">&#8377; 0.00</p>'
+            '<p>Payment due date</p><p class="amount">--</p>'
+            "</body></html>"
+        )
+        if not parses:
+            with pytest.raises(ParseError):
+                parse_email("onecard", html)
+            return
+        result = parse_email("onecard", html)
+        assert result.email_type == "onecard_cc_statement"
+        assert result.statement is not None
+        assert result.statement.total_amount_due is not None
+        assert result.statement.total_amount_due.amount == Decimal("0.00")
+        assert result.statement.due_date is None
+
     def test_rejects_totally_unrelated(self):
         html = "<html><body><p>Promotional offer from OneCard.</p></body></html>"
         with pytest.raises(ParseError):
@@ -3532,6 +3553,14 @@ class TestBobCcTransactionAlert:
         assert result.transaction.balance is not None
         assert result.transaction.balance.amount == Decimal("99000.00")
         assert result.transaction.transaction_date == date(2026, 9, 30)
+
+    def test_upi_spend_drops_rail_prefix(self):
+        html = self.SAMPLE_HTML.replace("at samplestore", "at upi-sample store")
+        result = parse_email("bob", html)
+
+        assert result.transaction is not None
+        assert result.transaction.counterparty == "sample store"
+        assert result.transaction.channel == "upi"
 
 
 class TestSliceDebitedAlert:
