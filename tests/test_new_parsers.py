@@ -3034,6 +3034,7 @@ class TestIdfcNeftBeneficiaryCreditParser:
         result = parse_email("idfc", self.SAMPLE_TEXT)
         assert result.email_type == "idfc_account_neft_beneficiary_credit_alert"
         assert result.bank == "idfc"
+        assert result.ledger_role == "completion"
         txn = result.transaction
         assert txn is not None
         # The event describes money leaving the user (an outward NEFT
