@@ -338,7 +338,7 @@ class TestIdfcCcDebitAlertParser:
 
     @pytest.mark.parametrize(
         ("merchant", "wallet"),
-        [("SAMPLE MERCHANT", "Google Pay"), ("CAFE via ROMA", "PhonePe")],
+        [("SAMPLE MERCHANT", "Samsung Wallet"), ("CAFE via ROMA", "Google Pay")],
     )
     def test_parses_the_wallet_template_with_time(self, merchant, wallet):
         text = (
