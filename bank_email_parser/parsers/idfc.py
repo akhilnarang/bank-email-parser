@@ -4,8 +4,8 @@ Supported email types:
 - idfc_account_alert: Savings account credit/debit alert (RTGS/NEFT/IMPS)
 - idfc_cc_debit_alert: Credit card spend alert
 - idfc_cc_credit_alert: Credit card payment received alert
-- idfc_account_neft_beneficiary_credit_alert: NEFT beneficiary-received
-  confirmation for an outward transfer
+- idfc_account_neft_beneficiary_credit_alert: NEFT or RTGS
+  beneficiary-received confirmation for an outward transfer
 """
 
 import re
@@ -87,8 +87,11 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
     Matches:
       'INR 100.00 spent on your IDFC FIRST BANK Credit Card ending XX1234
        at SAMPLE MERCHANT on 15 JAN 2026.'
+      'INR 100.00 has been spent on your IDFC FIRST Bank Credit Card ending
+       in XXXX1234 at SAMPLE MERCHANT via Google Pay on 15-JAN-26 at 06:35 PM.'
 
-    A foreign purchase states the amount in the purchase currency
+    The text after the last "via" names the wallet, such as Google Pay. It is
+    not part of the merchant. A foreign purchase states the amount in the purchase currency
     ('SGD 100.00'). The parser keeps that currency.
     """
 
@@ -96,13 +99,16 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
     email_type = "idfc_cc_debit_alert"
 
     _pattern = re.compile(
-        r"(?P<currency>[A-Z]{3})\s*(?P<amount>[\d,.]+)\s+"
-        r"spent on your IDFC FIRST BANK Credit Card ending (?P<card>\S+) "
-        r"at (?P<merchant>.+?) on (?P<date>\d{1,2}\s+[A-Z]{3}\s+\d{4})",
+        r"(?P<currency>[A-Z]{3})\s*(?P<amount>[\d,.]+)\s+(?:has\s+been\s+)?"
+        r"spent\s+on\s+your\s+(?i:IDFC\s+FIRST\s+BANK)\s+Credit\s+Card\s+"
+        r"ending\s+(?:in\s+)?(?P<card>\S+)\s+"
+        r"at\s+(?P<merchant>.{1,300}?)(?:\s+via\s+(?:(?!\svia\s).){1,60}?)?\s+"
+        r"on\s+(?P<date>\d{1,2}\s+[A-Z]{3}\s+\d{4}|\d{2}-[A-Z]{3}-\d{2})"
+        r"(?:\s+at\s+(?P<time>\d{1,2}:\d{2}\s*[AP]M))?",
     )
 
     _limit_pattern = re.compile(
-        r"Available Limit:\s*INR\s*(?P<limit>[\d,.]+)",
+        r"Available\s+(?:Credit\s+)?Limit:\s*INR\s*(?P<limit>[\d,]+(?:\.\d+)?)",
     )
 
     def parse(self, html: str) -> ParsedEmail:
@@ -116,7 +122,8 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
 
         # Intentionally tolerating None: date format changes shouldn't
         # block the entire parse.  transaction_date will be None downstream.
-        txn_dt = parse_datetime(match.group("date"))
+        time_text = match.group("time")
+        txn_dt = parse_datetime(f"{match.group('date')} {time_text or ''}".strip())
 
         balance = None
         if lim_match := self._limit_pattern.search(text):
@@ -130,8 +137,9 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
                 direction="debit",
                 amount=Money(amount=amount, currency=match.group("currency")),
                 transaction_date=txn_dt.date() if txn_dt else None,
+                transaction_time=txn_dt.time() if txn_dt and time_text else None,
                 counterparty=match.group("merchant").strip(),
-                card_mask=match.group("card"),  # no time in CC debit alerts
+                card_mask=match.group("card"),
                 channel="card",
                 balance=balance,
                 raw_description=match.group(0).strip(),
@@ -191,11 +199,13 @@ class IdfcCcCreditAlertParser(BaseEmailParser):
 
 
 class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
-    """IDFC FIRST Bank NEFT beneficiary-received confirmation.
+    """IDFC FIRST Bank NEFT or RTGS beneficiary-received confirmation.
 
     Matches:
       'Your beneficiary BENEFICIARY NAME has received ₹12,345.00 on
        15-01-2026 transferred via NEFT UTR IDFB0000X0000000.'
+
+    An RTGS transfer uses the same text with "via RTGS UTR".
 
     The email counterpart of the bank's SMS confirmation that a NEFT the
     user **initiated** reached the beneficiary — it is NOT a credit to the
@@ -208,7 +218,7 @@ class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
     ``idfc_account_neft_beneficiary_credit_alert`` email_type keeps the
     SMS and email confirmations of the same transfer on one event name.
 
-    The NEFT debit alert records the event. This message is the settlement
+    The NEFT or RTGS debit alert records the event. This message is the settlement
     of the same debit, so its ``ledger_role`` is ``completion``. It opens no
     row. The consumer writes its UTR onto the one matching NEFT debit.
     """
@@ -220,7 +230,7 @@ class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
         r"Your\s+beneficiary\s+(?P<name>.+?)\s+has\s+received\s+"
         r"(?:₹|Rs\.?\s*|INR\s+)(?P<amount>[\d,]+(?:\.\d+)?)\s+"
         r"on\s+(?P<date>\d{2}-\d{2}-\d{4})\s+"
-        r"transferred\s+via\s+NEFT\s+UTR\s+(?P<ref>[A-Z0-9]+)",
+        r"transferred\s+via\s+(?P<channel>NEFT|RTGS)\s+UTR\s+(?P<ref>[A-Z0-9]+)",
     )
 
     def parse(self, html: str) -> ParsedEmail:
@@ -248,7 +258,7 @@ class IdfcNeftBeneficiaryCreditParser(BaseEmailParser):
                 transaction_date=txn_date,
                 counterparty=match.group("name").strip(),
                 reference_number=match.group("ref"),
-                channel="neft",
+                channel=match.group("channel").lower(),
                 raw_description=match.group(0).strip(),
             ),
         )

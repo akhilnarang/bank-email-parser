@@ -336,6 +336,31 @@ class TestIdfcCcDebitAlertParser:
         assert txn.balance is not None
         assert txn.balance.amount == Decimal("99999.99")
 
+    @pytest.mark.parametrize("merchant", ["SAMPLE MERCHANT", "CAFE via ROMA"])
+    def test_parses_the_wallet_template_with_time(self, merchant):
+        text = (
+            "Dear Customer,\n\nThank you for banking with IDFC FIRST Bank!\n\n"
+            "SGD 12.34 has been spent on your IDFC FIRST Bank Credit Card ending "
+            f"in XXXX0000 at {merchant} via Google Pay on 01-SEP-26 at "
+            "06:35 PM. Available Credit Limit: INR 99999.99.\n"
+        )
+
+        result = parse_email("idfc", text)
+
+        assert result.email_type == "idfc_cc_debit_alert"
+        txn = result.transaction
+        assert txn is not None
+        assert txn.direction == "debit"
+        assert txn.amount.amount == Decimal("12.34")
+        assert txn.amount.currency == "SGD"
+        assert txn.counterparty == merchant
+        assert txn.card_mask == "XXXX0000"
+        assert txn.transaction_date == date(2026, 9, 1)
+        assert txn.transaction_time is not None
+        assert txn.transaction_time.isoformat() == "18:35:00"
+        assert txn.balance is not None
+        assert txn.balance.amount == Decimal("99999.99")
+
 
 class TestIdfcCcCreditAlertParser:
     """Test IDFC FIRST credit card payment received alerts."""
@@ -3068,6 +3093,14 @@ class TestIdfcNeftBeneficiaryCreditParser:
         assert txn.reference_number == "IDFB0000X0000000"
         assert txn.channel == "neft"
         assert txn.account_mask is None
+
+    def test_parses_rtgs_variant(self):
+        body = self.SAMPLE_TEXT.replace("via NEFT UTR", "via RTGS UTR")
+        result = parse_email("idfc", body)
+        assert result.ledger_role == "completion"
+        assert result.transaction is not None
+        assert result.transaction.channel == "rtgs"
+        assert result.transaction.reference_number == "IDFB0000X0000000"
 
     def test_parses_rs_prefix_variant(self):
         body = self.SAMPLE_TEXT.replace("₹12,345.00", "Rs. 12,345.00")
