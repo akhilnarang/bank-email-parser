@@ -336,12 +336,15 @@ class TestIdfcCcDebitAlertParser:
         assert txn.balance is not None
         assert txn.balance.amount == Decimal("99999.99")
 
-    @pytest.mark.parametrize("merchant", ["SAMPLE MERCHANT", "CAFE via ROMA"])
-    def test_parses_the_wallet_template_with_time(self, merchant):
+    @pytest.mark.parametrize(
+        ("merchant", "wallet"),
+        [("SAMPLE MERCHANT", "Google Pay"), ("CAFE via ROMA", "PhonePe")],
+    )
+    def test_parses_the_wallet_template_with_time(self, merchant, wallet):
         text = (
             "Dear Customer,\n\nThank you for banking with IDFC FIRST Bank!\n\n"
             "SGD 12.34 has been spent on your IDFC FIRST Bank Credit Card ending "
-            f"in XXXX0000 at {merchant} via Google Pay on 01-SEP-26 at "
+            f"in XXXX0000 at {merchant} via {wallet} on 01-SEP-26 at "
             "06:35 PM. Available Credit Limit: INR 99999.99.\n"
         )
 
