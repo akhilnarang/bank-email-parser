@@ -90,7 +90,8 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
       'INR 100.00 has been spent on your IDFC FIRST Bank Credit Card ending
        in XXXX1234 at SAMPLE MERCHANT via Google Pay on 15-JAN-26 at 06:35 PM.'
 
-    The wallet after "via" is not part of the merchant. A foreign purchase states the amount in the purchase currency
+    A "via <name> Pay" wallet is not part of the merchant. Other "via" text
+    stays in the merchant name. A foreign purchase states the amount in the purchase currency
     ('SGD 100.00'). The parser keeps that currency.
     """
 
@@ -101,7 +102,7 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
         r"(?P<currency>[A-Z]{3})\s*(?P<amount>[\d,.]+)\s+(?:has\s+been\s+)?"
         r"spent\s+on\s+your\s+(?i:IDFC\s+FIRST\s+BANK)\s+Credit\s+Card\s+"
         r"ending\s+(?:in\s+)?(?P<card>\S+)\s+"
-        r"at\s+(?P<merchant>.+?)(?:\s+via\s+.+?)?\s+"
+        r"at\s+(?P<merchant>.{1,100}?)(?:\s+via\s+\w+\s+Pay)?\s+"
         r"on\s+(?P<date>\d{1,2}\s+[A-Z]{3}\s+\d{4}|\d{2}-[A-Z]{3}-\d{2})"
         r"(?:\s+at\s+(?P<time>\d{1,2}:\d{2}\s*[AP]M))?",
     )
