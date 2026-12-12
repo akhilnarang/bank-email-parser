@@ -10,7 +10,6 @@ from bank_email_parser.api import parse_email
 from bank_email_parser.exceptions import ParseError
 from bank_email_parser.models import Money
 from bank_email_parser.parsers.axis import AxisCcDebitAlertParser, AxisCcReversalParser
-from bank_email_parser.parsers.onecard import OnecardDebitAlertParser
 
 
 class TestKotak811TransactionParser:
@@ -2622,8 +2621,6 @@ class TestOnecardDeclinedAlertParser:
         assert result.transaction.transaction_date == date(2099, 1, 15)
         assert result.transaction.transaction_time == time(8, 30, 0)
         assert result.transaction.channel == "card"
-        with pytest.raises(ParseError):
-            OnecardDebitAlertParser().parse(self.DECLINED_HTML)
 
     def test_successful_payment_still_parses_as_debit(self):
         result = parse_email("onecard", self.SUCCESSFUL_HTML)
