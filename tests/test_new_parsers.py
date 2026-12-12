@@ -8,7 +8,9 @@ from decimal import Decimal
 import pytest
 from bank_email_parser.api import parse_email
 from bank_email_parser.exceptions import ParseError
+from bank_email_parser.models import Money
 from bank_email_parser.parsers.axis import AxisCcDebitAlertParser, AxisCcReversalParser
+from bank_email_parser.parsers.onecard import OnecardDebitAlertParser
 
 
 class TestKotak811TransactionParser:
@@ -2580,6 +2582,55 @@ class TestJupiterStatementEmailParser:
         )
         with pytest.raises(ParseError):
             parse_email("jupiter", html)
+
+
+class TestOnecardDeclinedAlertParser:
+    """Declined OneCard payment alerts parse as declined, never as debits."""
+
+    DECLINED_HTML = """
+    <html><body>
+      <p>Your BOBCARD One Credit Card ending in 9999 payment was unsuccessful.</p>
+      <p>Amount: SGD 12.50</p>
+      <p>Merchant: SAMPLE MERCHANT PTE LTD</p>
+      <p>Date: 15/01/2099</p>
+      <p>Time: 08:30:00</p>
+      <p>Reason for failure: Insufficient limit</p>
+    </body></html>
+    """
+
+    SUCCESSFUL_HTML = """
+    <html><body>
+      <p>Your BOBCARD One Credit Card ending in 9999 was used to make a payment.</p>
+      <p>Amount: Rs. 1,234.00</p>
+      <p>Merchant: SAMPLE MERCHANT</p>
+      <p>Date: 15/01/2099</p>
+      <p>Time: 08:30:00</p>
+    </body></html>
+    """
+
+    def test_parses_declined_alert(self):
+        result = parse_email("onecard", self.DECLINED_HTML)
+        assert result.email_type == "onecard_declined_alert"
+        assert result.transaction is not None
+        assert result.transaction.direction == "declined"
+        assert result.transaction.amount == Money(
+            amount=Decimal("12.50"), currency="SGD"
+        )
+        assert result.transaction.counterparty == "SAMPLE MERCHANT PTE LTD"
+        assert result.transaction.card_mask == "9999"
+        assert result.transaction.transaction_date == date(2099, 1, 15)
+        assert result.transaction.transaction_time == time(8, 30, 0)
+        assert result.transaction.channel == "card"
+
+    def test_debit_parser_rejects_declined_alert(self):
+        with pytest.raises(ParseError):
+            OnecardDebitAlertParser().parse(self.DECLINED_HTML)
+
+    def test_successful_payment_still_parses_as_debit(self):
+        result = parse_email("onecard", self.SUCCESSFUL_HTML)
+        assert result.email_type == "onecard_debit_alert"
+        assert result.transaction is not None
+        assert result.transaction.direction == "debit"
 
 
 class TestOnecardCcStatementParser:

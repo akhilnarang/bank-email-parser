@@ -3,9 +3,12 @@
 Supported email types:
 - onecard_cc_statement: Monthly credit card statement email (summary-only, no PDF)
 - onecard_debit_alert: Credit card purchase/spend alert (structured HTML with labeled fields)
+- onecard_declined_alert: Declined or unsuccessful credit card payment alert
 """
 
 import re
+from datetime import date, time
+from typing import Literal
 
 from bank_email_parser.exceptions import ParseError
 from bank_email_parser.models import (
@@ -17,6 +20,108 @@ from bank_email_parser.models import (
 from bank_email_parser.parsers.base import BankParser, BaseEmailParser
 from bank_email_parser.parsing.amounts import parse_amount
 from bank_email_parser.parsing.dates import parse_date, parse_datetime
+
+_CARD_PATTERN = re.compile(
+    r"(?:BOBCARD|OneCard).+?ending\s+in\s+(?P<card>\d{4})",
+    re.IGNORECASE,
+)
+_FIELDS_PATTERN = re.compile(
+    r"Amount:\s*(?P<currency>INR|Rs\.?|₹|[A-Z]{3})\s*(?P<amount>[\d,]+(?:\.\d+)?)\s+"
+    r".*?Merchant:\s*(?P<merchant>.+?)\s+Date:\s*(?P<date>\d{2}/\d{2}/\d{4})\s+"
+    r".*?Time:\s*(?P<time>\d{2}:\d{2}:\d{2})",
+    re.DOTALL,
+)
+_DECLINED_MARKER_PATTERN = re.compile(
+    r"(?:payment\b.*\b(?:unsuccessful|declined|failed)|Reason\s+for\s+failure\s*:)",
+    re.IGNORECASE,
+)
+
+
+def _build_transaction_alert(
+    text: str, direction: Literal["debit", "declined"]
+) -> TransactionAlert:
+    """Extract the transaction fields that both OneCard payment alerts share.
+
+    Args:
+        text: Normalized plain text of the email body.
+        direction: Alert direction to record. Must be "debit" or "declined".
+
+    Returns:
+        The extracted transaction alert.
+
+    Raises:
+        ParseError: If the labeled fields or the amount are missing.
+    """
+    fm = _FIELDS_PATTERN.search(text)
+    if not fm:
+        raise ParseError("Could not find transaction fields in OneCard email.")
+
+    raw_amount = fm.group("amount")
+    if (amount := parse_amount(raw_amount)) is None:
+        raise ParseError(f"Could not parse amount: {raw_amount!r}")
+
+    raw_currency = fm.group("currency").strip()
+    currency = "INR" if raw_currency in ("Rs", "Rs.", "₹") else raw_currency
+
+    date_str = fm.group("date")
+    time_str = fm.group("time")
+    txn_date: date | None = None
+    txn_time: time | None = None
+    if dt := parse_datetime(f"{date_str} {time_str}"):
+        txn_date = dt.date()
+        txn_time = dt.time()
+    else:
+        txn_date = parse_date(date_str)
+
+    card_match = _CARD_PATTERN.search(text)
+
+    return TransactionAlert(
+        direction=direction,
+        amount=Money(amount=amount, currency=currency),
+        transaction_date=txn_date,
+        transaction_time=txn_time,
+        counterparty=fm.group("merchant").strip() or None,
+        card_mask=card_match.group("card") if card_match else None,
+        channel="card",
+        raw_description=fm.group(0).strip(),
+    )
+
+
+class OnecardDeclinedAlertParser(BaseEmailParser):
+    """OneCard / BOBCARD declined credit card payment alert.
+
+    Sample fields (synthetic values):
+      'Your BOBCARD One Credit Card ending in 9999 payment was unsuccessful.'
+      Amount: SGD 12.50
+      Merchant: SAMPLE MERCHANT PTE LTD
+      Date: 15/01/2099
+      Time: 08:30:00
+      Reason for failure: Insufficient limit
+    """
+
+    bank = "onecard"
+    email_type = "onecard_declined_alert"
+
+    def parse(self, html: str) -> ParsedEmail:
+        """Parse a declined OneCard payment alert.
+
+        Args:
+            html: Raw HTML body of the email.
+
+        Returns:
+            The parsed email with a declined transaction alert.
+
+        Raises:
+            ParseError: If the declined marker or the fields are missing.
+        """
+        _, text = self.prepare_html(html)
+        if not _DECLINED_MARKER_PATTERN.search(text):
+            raise ParseError("Not a OneCard declined payment alert email.")
+        return ParsedEmail(
+            email_type=self.email_type,
+            bank=self.bank,
+            transaction=_build_transaction_alert(text, "declined"),
+        )
 
 
 class OnecardDebitAlertParser(BaseEmailParser):
@@ -33,72 +138,28 @@ class OnecardDebitAlertParser(BaseEmailParser):
     bank = "onecard"
     email_type = "onecard_debit_alert"
 
-    _card_pattern = re.compile(
-        r"(?:BOBCARD|OneCard).+?ending\s+in\s+(?P<card>\d{4})",
-        re.IGNORECASE,
-    )
-
-    _fields_pattern = re.compile(
-        r"Amount:\s*(?P<currency>INR|Rs\.?|₹|[A-Z]{3})\s*(?P<amount>[\d,]+(?:\.\d+)?)\s+"
-        r".*?Merchant:\s*(?P<merchant>.+?)\s+Date:\s*(?P<date>\d{2}/\d{2}/\d{4})\s+"
-        r".*?Time:\s*(?P<time>\d{2}:\d{2}:\d{2})",
-        re.DOTALL,
-    )
-
     def parse(self, html: str) -> ParsedEmail:
+        """Parse a successful OneCard payment alert.
+
+        Args:
+            html: Raw HTML body of the email.
+
+        Returns:
+            The parsed email with a debit transaction alert.
+
+        Raises:
+            ParseError: If the email reports a declined payment, or the
+                fields or the amount are missing.
+        """
         _, text = self.prepare_html(html)
-
-        # Extract card mask from intro line
-        card_mask = None
-        if m := self._card_pattern.search(text):
-            card_mask = m.group("card")
-
-        # Extract all fields via a single regex on the normalized text
-        fm = self._fields_pattern.search(text)
-        if not fm:
-            raise ParseError("Could not find transaction fields in OneCard email.")
-
-        # Amount
-        amount = parse_amount(fm.group("amount"))
-        if amount is None:
-            raise ParseError(f"Could not parse amount: {fm.group('amount')!r}")
-
-        # Currency
-        raw_currency = fm.group("currency").strip()
-        if raw_currency in ("Rs", "Rs.", "₹"):
-            currency = "INR"
-        else:
-            currency = raw_currency
-
-        # Merchant / counterparty
-        counterparty = fm.group("merchant").strip() or None
-
-        # Date and time
-        date_str = fm.group("date")
-        time_str = fm.group("time")
-
-        txn_date = None
-        txn_time = None
-        if date_str:
-            if dt := parse_datetime(f"{date_str} {time_str}"):
-                txn_date = dt.date()
-                txn_time = dt.time()
-            else:
-                txn_date = parse_date(date_str)
-
+        if _DECLINED_MARKER_PATTERN.search(text):
+            raise ParseError(
+                "OneCard email is a declined payment alert, not a debit alert."
+            )
         return ParsedEmail(
             email_type=self.email_type,
             bank=self.bank,
-            transaction=TransactionAlert(
-                direction="debit",
-                amount=Money(amount=amount, currency=currency),
-                transaction_date=txn_date,
-                transaction_time=txn_time,
-                counterparty=counterparty,
-                card_mask=card_mask,
-                channel="card",
-                raw_description=fm.group(0).strip(),
-            ),
+            transaction=_build_transaction_alert(text, "debit"),
         )
 
 
@@ -190,6 +251,7 @@ class OnecardCcStatementParser(BaseEmailParser):
 
 _PARSERS = (
     OnecardCcStatementParser(),
+    OnecardDeclinedAlertParser(),
     OnecardDebitAlertParser(),
 )
 
