@@ -3,6 +3,7 @@
 Supported email types:
 - onecard_cc_statement: Monthly credit card statement email (summary-only, no PDF)
 - onecard_debit_alert: Credit card purchase/spend alert (structured HTML with labeled fields)
+- onecard_declined_alert: The same alert for a failed payment
 """
 
 import re
@@ -32,6 +33,13 @@ class OnecardDebitAlertParser(BaseEmailParser):
 
     bank = "onecard"
     email_type = "onecard_debit_alert"
+
+    _declined_pattern = re.compile(
+        r"ending\s+in\s+\d{4}\s+(?:(?:payment|transaction)\s+)?"
+        r"(?:was|has\s+been)\s+(?:unsuccessful|declined|failed)\b"
+        r"|Reason\s+for\s+failure\s*:",
+        re.IGNORECASE,
+    )
 
     _card_pattern = re.compile(
         r"(?:BOBCARD|OneCard).+?ending\s+in\s+(?P<card>\d{4})",
@@ -86,11 +94,12 @@ class OnecardDebitAlertParser(BaseEmailParser):
             else:
                 txn_date = parse_date(date_str)
 
+        declined = bool(self._declined_pattern.search(text))
         return ParsedEmail(
-            email_type=self.email_type,
+            email_type="onecard_declined_alert" if declined else self.email_type,
             bank=self.bank,
             transaction=TransactionAlert(
-                direction="debit",
+                direction="declined" if declined else "debit",
                 amount=Money(amount=amount, currency=currency),
                 transaction_date=txn_date,
                 transaction_time=txn_time,
