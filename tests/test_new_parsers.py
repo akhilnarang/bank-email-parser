@@ -2605,7 +2605,7 @@ class TestOnecardDeclinedAlertParser:
       <p>Merchant: SAMPLE MERCHANT</p>
       <p>Date: 15/01/2099</p>
       <p>Time: 08:30:00</p>
-      <p>Failed transactions are reversed within 7 days.</p>
+      <p>In case of a failed transaction, the amount is refunded in 7 days.</p>
     </body></html>
     """
 
@@ -2622,8 +2622,6 @@ class TestOnecardDeclinedAlertParser:
         assert result.transaction.transaction_date == date(2099, 1, 15)
         assert result.transaction.transaction_time == time(8, 30, 0)
         assert result.transaction.channel == "card"
-
-    def test_debit_parser_rejects_declined_alert(self):
         with pytest.raises(ParseError):
             OnecardDebitAlertParser().parse(self.DECLINED_HTML)
 

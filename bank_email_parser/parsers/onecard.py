@@ -33,8 +33,7 @@ _FIELDS_PATTERN = re.compile(
 )
 _DECLINED_MARKER_PATTERN = re.compile(
     r"(?:"
-    r"(?:payment|transaction)\b[^.]{0,120}?\b(?:unsuccessful|declined|failed)\b"
-    r"|\b(?:unsuccessful|declined|failed)\s+(?:payment|transaction)\b"
+    r"ending\s+in\s+\d{4}\s+(?:(?:payment|transaction)\s+)?(?:was|has\s+been)\s+(?:unsuccessful|declined|failed)\b"
     r"|Reason\s+for\s+failure\s*:"
     r")",
     re.IGNORECASE,
