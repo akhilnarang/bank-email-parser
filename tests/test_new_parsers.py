@@ -2605,6 +2605,7 @@ class TestOnecardDeclinedAlertParser:
       <p>Merchant: SAMPLE MERCHANT</p>
       <p>Date: 15/01/2099</p>
       <p>Time: 08:30:00</p>
+      <p>Failed transactions are reversed within 7 days.</p>
     </body></html>
     """
 

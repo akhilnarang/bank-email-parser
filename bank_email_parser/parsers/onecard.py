@@ -7,7 +7,7 @@ Supported email types:
 """
 
 import re
-from datetime import date, time
+from datetime import time
 from typing import Literal
 
 from bank_email_parser.exceptions import ParseError
@@ -32,7 +32,11 @@ _FIELDS_PATTERN = re.compile(
     re.DOTALL,
 )
 _DECLINED_MARKER_PATTERN = re.compile(
-    r"(?:payment\b.*\b(?:unsuccessful|declined|failed)|Reason\s+for\s+failure\s*:)",
+    r"(?:"
+    r"(?:payment|transaction)\b[^.]{0,120}?\b(?:unsuccessful|declined|failed)\b"
+    r"|\b(?:unsuccessful|declined|failed)\s+(?:payment|transaction)\b"
+    r"|Reason\s+for\s+failure\s*:"
+    r")",
     re.IGNORECASE,
 )
 
@@ -65,7 +69,6 @@ def _build_transaction_alert(
 
     date_str = fm.group("date")
     time_str = fm.group("time")
-    txn_date: date | None = None
     txn_time: time | None = None
     if dt := parse_datetime(f"{date_str} {time_str}"):
         txn_date = dt.date()
