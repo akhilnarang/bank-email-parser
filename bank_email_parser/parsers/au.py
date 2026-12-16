@@ -25,7 +25,7 @@ class AuForeignRemittanceNoticeParser(BaseEmailParser):
             and "has been booked successfully" in normalized
         ):
             raise ParseError("Not an AU foreign remittance confirmation.")
-        return ParsedEmail(email_type=self.email_type, bank=self.bank)
+        return ParsedEmail(email_type=self.email_type, bank=self.bank, notice=True)
 
 
 class AuRemittanceRequestNoticeParser(BaseEmailParser):
@@ -43,7 +43,7 @@ class AuRemittanceRequestNoticeParser(BaseEmailParser):
             and "currently under process" in normalized
         ):
             raise ParseError("Not an AU remittance request notice.")
-        return ParsedEmail(email_type=self.email_type, bank=self.bank)
+        return ParsedEmail(email_type=self.email_type, bank=self.bank, notice=True)
 
 
 _PARSERS = (

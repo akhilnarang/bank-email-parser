@@ -6,9 +6,15 @@ from decimal import Decimal
 import pytest
 from bank_email_parser.api import parse_email
 from bank_email_parser.exceptions import ParseError
-from bank_email_parser.models import Money, ParsedEmail, TransactionAlert
+from bank_email_parser.models import (
+    Money,
+    ParsedEmail,
+    StatementSummary,
+    TransactionAlert,
+)
 from bank_email_parser.parsers import PARSERS
 from bank_email_parser.parsers.base import BaseEmailParser, parse_with_parsers
+from pydantic import ValidationError
 
 # Each email that reports a card-bill payment, with the identity that its SMS
 # twin in bank-sms-parser declares. The two messages report one event, so the
@@ -278,6 +284,25 @@ def test_the_dispatcher_copies_the_time_source_to_the_result() -> None:
 
     result = parse_with_parsers("samplebank", "<p>x</p>", (_ArrivalParser(),))
     assert result.event_time_source == "message_arrival"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {
+            "transaction": TransactionAlert(
+                direction="debit", amount=Money(amount=Decimal("1"))
+            )
+        },
+        {"statement": StatementSummary()},
+    ],
+)
+def test_a_notice_cannot_carry_a_money_event(payload) -> None:
+    """A consumer skips a notice. A notice with a payload would lose it."""
+    with pytest.raises(ValidationError, match="notice"):
+        ParsedEmail(
+            email_type="samplebank_notice", bank="samplebank", notice=True, **payload
+        )
 
 
 def test_a_parser_cannot_declare_an_unknown_time_source() -> None:

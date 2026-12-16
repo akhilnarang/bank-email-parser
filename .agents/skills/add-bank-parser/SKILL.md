@@ -88,6 +88,7 @@ def parse(html: str) -> ParsedEmail:
 6. Expose a bank dispatcher class (`{Bank}Parser`) **and** a module-level `parse(html)` function. `tests/test_registry.py` asserts both are importable from `bank_email_parser.parsers.{bank}` and that `parse` is callable.
 7. Register the dispatcher class (not an instance, not individual email-type parsers) in `bank_email_parser/parsers/__init__.py` under `PARSERS`. `SUPPORTED_BANKS = tuple(PARSERS)` is derived automatically. The filesystem layout under `parsers/` and the `PARSERS` keys must agree — `tests/test_registry.py` cross-checks them.
 8. Add synthetic pytest coverage (see Tests section).
+9. A parser for an email with no money event must return `notice=True`, with no transaction and no statement.
 
 ## `_PARSERS` ordering
 

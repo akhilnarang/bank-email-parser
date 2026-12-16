@@ -17,6 +17,7 @@ def test_icici_usage_control_is_a_non_transaction_notice():
     assert parsed.email_type == "icici_cc_usage_control_notice"
     assert parsed.transaction is None
     assert parsed.statement is None
+    assert parsed.notice
 
 
 def test_icici_usage_control_wins_over_generic_statement_footer_copy():
