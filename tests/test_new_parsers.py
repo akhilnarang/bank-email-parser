@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from bank_email_parser.api import parse_email
 from bank_email_parser.exceptions import ParseError
+from bank_email_parser.models import Money
 from bank_email_parser.parsers.axis import AxisCcDebitAlertParser, AxisCcReversalParser
 
 
@@ -333,6 +334,31 @@ class TestIdfcCcDebitAlertParser:
         assert txn.amount.amount == Decimal("100.00")
         assert txn.amount.currency == currency
         assert txn.counterparty == "SAMPLE MERCHANT"
+        assert txn.balance is not None
+        assert txn.balance.amount == Decimal("99999.99")
+
+    @pytest.mark.parametrize("merchant", ["SAMPLE MERCHANT", "CAFE via ROMA"])
+    def test_parses_the_wallet_template_with_time(self, merchant):
+        text = (
+            "Dear Customer,\n\nThank you for banking with IDFC FIRST Bank!\n\n"
+            "SGD 12.34 has been spent on your IDFC FIRST Bank Credit Card ending "
+            f"in XXXX0000 at {merchant} via Google Pay on 01-SEP-26 at "
+            "06:35 PM. Available Credit Limit: INR 99999.99.\n"
+        )
+
+        result = parse_email("idfc", text)
+
+        assert result.email_type == "idfc_cc_debit_alert"
+        txn = result.transaction
+        assert txn is not None
+        assert txn.direction == "debit"
+        assert txn.amount.amount == Decimal("12.34")
+        assert txn.amount.currency == "SGD"
+        assert txn.counterparty == merchant
+        assert txn.card_mask == "XXXX0000"
+        assert txn.transaction_date == date(2026, 9, 1)
+        assert txn.transaction_time is not None
+        assert txn.transaction_time.isoformat() == "18:35:00"
         assert txn.balance is not None
         assert txn.balance.amount == Decimal("99999.99")
 
@@ -2557,6 +2583,52 @@ class TestJupiterStatementEmailParser:
             parse_email("jupiter", html)
 
 
+class TestOnecardDeclinedAlertParser:
+    """Declined OneCard payment alerts parse as declined, never as debits."""
+
+    DECLINED_HTML = """
+    <html><body>
+      <p>Your BOBCARD One Credit Card ending in 9999 payment was unsuccessful.</p>
+      <p>Amount: SGD 12.50</p>
+      <p>Merchant: SAMPLE MERCHANT PTE LTD</p>
+      <p>Date: 15/01/2099</p>
+      <p>Time: 08:30:00</p>
+      <p>Reason for failure: Insufficient limit</p>
+    </body></html>
+    """
+
+    SUCCESSFUL_HTML = """
+    <html><body>
+      <p>Your BOBCARD One Credit Card ending in 9999 was used to make a payment.</p>
+      <p>Amount: Rs. 1,234.00</p>
+      <p>Merchant: SAMPLE MERCHANT</p>
+      <p>Date: 15/01/2099</p>
+      <p>Time: 08:30:00</p>
+      <p>In case of a failed transaction, the amount is refunded in 7 days.</p>
+    </body></html>
+    """
+
+    def test_parses_declined_alert(self):
+        result = parse_email("onecard", self.DECLINED_HTML)
+        assert result.email_type == "onecard_declined_alert"
+        assert result.transaction is not None
+        assert result.transaction.direction == "declined"
+        assert result.transaction.amount == Money(
+            amount=Decimal("12.50"), currency="SGD"
+        )
+        assert result.transaction.counterparty == "SAMPLE MERCHANT PTE LTD"
+        assert result.transaction.card_mask == "9999"
+        assert result.transaction.transaction_date == date(2099, 1, 15)
+        assert result.transaction.transaction_time == time(8, 30, 0)
+        assert result.transaction.channel == "card"
+
+    def test_successful_payment_still_parses_as_debit(self):
+        result = parse_email("onecard", self.SUCCESSFUL_HTML)
+        assert result.email_type == "onecard_debit_alert"
+        assert result.transaction is not None
+        assert result.transaction.direction == "debit"
+
+
 class TestOnecardCcStatementParser:
     """Test OnecardCcStatementParser with synthetic HTML matching the body layout.
 
@@ -2636,6 +2708,27 @@ class TestOnecardCcStatementParser:
         # as a transaction, not a statement.
         result = parse_email("onecard", html)
         assert result.email_type != "onecard_cc_statement"
+
+    @pytest.mark.parametrize(("total", "parses"), [("0.00", True), ("148.00", False)])
+    def test_dash_due_date_parses_only_when_nothing_is_due(self, total, parses):
+        html = (
+            "<html><body>"
+            "<p>Your BOBCARD One Credit Card statement for October 2099</p>"
+            f'<p>Total amount due</p><p class="amount">&#8377; {total}</p>'
+            '<p>Minimum amount due</p><p class="amount">&#8377; 0.00</p>'
+            '<p>Payment due date</p><p class="amount">--</p>'
+            "</body></html>"
+        )
+        if not parses:
+            with pytest.raises(ParseError):
+                parse_email("onecard", html)
+            return
+        result = parse_email("onecard", html)
+        assert result.email_type == "onecard_cc_statement"
+        assert result.statement is not None
+        assert result.statement.total_amount_due is not None
+        assert result.statement.total_amount_due.amount == Decimal("0.00")
+        assert result.statement.due_date is None
 
     def test_rejects_totally_unrelated(self):
         html = "<html><body><p>Promotional offer from OneCard.</p></body></html>"
@@ -3034,6 +3127,7 @@ class TestIdfcNeftBeneficiaryCreditParser:
         result = parse_email("idfc", self.SAMPLE_TEXT)
         assert result.email_type == "idfc_account_neft_beneficiary_credit_alert"
         assert result.bank == "idfc"
+        assert result.ledger_role == "completion"
         txn = result.transaction
         assert txn is not None
         # The event describes money leaving the user (an outward NEFT
@@ -3046,6 +3140,14 @@ class TestIdfcNeftBeneficiaryCreditParser:
         assert txn.reference_number == "IDFB0000X0000000"
         assert txn.channel == "neft"
         assert txn.account_mask is None
+
+    def test_parses_rtgs_variant(self):
+        body = self.SAMPLE_TEXT.replace("via NEFT UTR", "via RTGS UTR")
+        result = parse_email("idfc", body)
+        assert result.ledger_role == "completion"
+        assert result.transaction is not None
+        assert result.transaction.channel == "rtgs"
+        assert result.transaction.reference_number == "IDFB0000X0000000"
 
     def test_parses_rs_prefix_variant(self):
         body = self.SAMPLE_TEXT.replace("₹12,345.00", "Rs. 12,345.00")
@@ -3532,6 +3634,14 @@ class TestBobCcTransactionAlert:
         assert result.transaction.balance is not None
         assert result.transaction.balance.amount == Decimal("99000.00")
         assert result.transaction.transaction_date == date(2026, 9, 30)
+
+    def test_upi_spend_drops_rail_prefix(self):
+        html = self.SAMPLE_HTML.replace("at samplestore", "at upi-sample store")
+        result = parse_email("bob", html)
+
+        assert result.transaction is not None
+        assert result.transaction.counterparty == "sample store"
+        assert result.transaction.channel == "upi"
 
 
 class TestSliceDebitedAlert:

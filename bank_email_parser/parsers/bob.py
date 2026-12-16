@@ -11,6 +11,8 @@ from bank_email_parser.models import Money, ParsedEmail, TransactionAlert
 from bank_email_parser.parsers.base import BankParser, BaseEmailParser
 from bank_email_parser.parsing import parse_amount, parse_date
 
+_UPI_MERCHANT = re.compile(r"^UPI-(?P<name>.+)$", re.IGNORECASE)
+
 
 class BobCcTransactionAlertParser(BaseEmailParser):
     """BOBCARD credit card spend alert.
@@ -19,6 +21,10 @@ class BobCcTransactionAlertParser(BaseEmailParser):
       'Thank you for using your BOBCARD **0000 for a transaction of
        INR 1,000.00 at samplestore on 30-09-2026. Following this transaction,
        the available balance on your card is Rs 99,000.00, ...'
+
+    A UPI spend on the card puts "upi-" before the payee, for example
+    "at upi-sample store". The prefix names the rail, not the payee. The
+    parser removes it and sets the ``upi`` channel.
     """
 
     bank = "bob"
@@ -44,6 +50,11 @@ class BobCcTransactionAlertParser(BaseEmailParser):
         transaction_date = parse_date(match.group("date"))
         if amount is None or balance is None or transaction_date is None:
             raise ParseError("BOBCARD transaction alert has an unreadable field.")
+        merchant = match.group("merchant").strip()
+        channel = "card"
+        if upi := _UPI_MERCHANT.match(merchant):
+            merchant = upi.group("name").strip()
+            channel = "upi"
 
         return ParsedEmail(
             email_type=self.email_type,
@@ -52,10 +63,10 @@ class BobCcTransactionAlertParser(BaseEmailParser):
                 direction="debit",
                 amount=Money(amount=amount, currency="INR"),
                 transaction_date=transaction_date,
-                counterparty=match.group("merchant").strip(),
+                counterparty=merchant,
                 balance=Money(amount=balance, currency="INR"),
                 card_mask=match.group("card"),
-                channel="card",
+                channel=channel,
                 raw_description=match.group(0).strip(),
             ),
         )
