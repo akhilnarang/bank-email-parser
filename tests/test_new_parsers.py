@@ -321,19 +321,21 @@ class TestIdfcCcDebitAlertParser:
     </body></html>
     """
 
-    @pytest.mark.parametrize(
-        ("currency", "spent"),
-        [
-            ("INR", "spent on your"),
-            ("SGD", "spent on your"),
-            # The "Zero Forex Markup" alert of an international purchase.
-            ("THB", "was spent using your"),
-        ],
+    # The "Zero Forex Markup" alert of an international purchase, as received.
+    ZERO_FOREX_TEXT = (
+        "Dear Cardmember, Congratulations! You have availed Zero Forex Markup "
+        "on your international transaction. THB 100.00 was spent using your "
+        "IDFC FIRST Bank Credit Card ending XX0000 at SAMPLE MERCHANT on "
+        "01 SEP 2026 at 08:45 PM. Available Limit: INR 99999.99 Didn't make "
+        "this transaction? To block your card, SMS CCBLOCK 0000 to 5676732 ."
     )
-    def test_parses_the_purchase_in_its_currency(self, currency, spent):
-        html = self.SAMPLE_HTML.replace("INR 100.00", f"{currency} 100.00").replace(
-            "spent on your", spent
-        )
+
+    @pytest.mark.parametrize(
+        ("sample", "currency"),
+        [("SAMPLE_HTML", "INR"), ("SAMPLE_HTML", "SGD"), ("ZERO_FOREX_TEXT", "THB")],
+    )
+    def test_parses_the_purchase_in_its_currency(self, sample, currency):
+        html = getattr(self, sample).replace("INR 100.00", f"{currency} 100.00")
 
         result = parse_email("idfc", html)
 
@@ -347,17 +349,11 @@ class TestIdfcCcDebitAlertParser:
         assert txn.balance is not None
         assert txn.balance.amount == Decimal("99999.99")
 
-    @pytest.mark.parametrize(
-        ("merchant", "spent"),
-        [
-            ("SAMPLE MERCHANT", "has been spent on your"),
-            ("CAFE via ROMA", "has been spent on your"),
-        ],
-    )
-    def test_parses_the_wallet_template_with_time(self, merchant, spent):
+    @pytest.mark.parametrize("merchant", ["SAMPLE MERCHANT", "CAFE via ROMA"])
+    def test_parses_the_wallet_template_with_time(self, merchant):
         text = (
             "Dear Customer,\n\nThank you for banking with IDFC FIRST Bank!\n\n"
-            f"SGD 12.34 {spent} IDFC FIRST Bank Credit Card ending "
+            "SGD 12.34 has been spent on your IDFC FIRST Bank Credit Card ending "
             f"in XXXX0000 at {merchant} via Google Pay on 01-SEP-26 at "
             "06:35 PM. Available Credit Limit: INR 99999.99.\n"
         )
