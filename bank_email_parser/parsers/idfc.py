@@ -150,6 +150,25 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
         )
 
 
+class IdfcCcZeroAmountNoticeParser(BaseEmailParser):
+    """IDFC FIRST Bank credit card alert for a purchase of 0.00.
+
+    A transit gate checks the card with a 0.00 charge, for example
+    'SGD 0.00 has been spent ... at BUS/MRT'. No money moves, so this email
+    adds no transaction.
+    """
+
+    bank = "idfc"
+    email_type = "idfc_cc_zero_amount_notice"
+
+    def parse(self, html: str) -> ParsedEmail:
+        _, text = self.prepare_html(html)
+        match = IdfcCcDebitAlertParser._pattern.search(text)
+        if not match or parse_amount(match.group("amount")) != 0:
+            raise ParseError("Not an IDFC CC alert for 0.00.")
+        return ParsedEmail(email_type=self.email_type, bank=self.bank, notice=True)
+
+
 class IdfcCcCreditAlertParser(BaseEmailParser):
     """IDFC FIRST Bank credit card payment received alert.
 
@@ -369,6 +388,7 @@ class IdfcStatementEmailParser(BaseEmailParser):
 
 _PARSERS = (
     IdfcAccountAlertParser(),
+    IdfcCcZeroAmountNoticeParser(),
     IdfcCcDebitAlertParser(),
     IdfcCcCreditAlertParser(),
     # NEFT beneficiary-received confirmation: unique "Your beneficiary ...
