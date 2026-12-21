@@ -374,6 +374,22 @@ class TestIdfcCcDebitAlertParser:
         assert txn.balance is not None
         assert txn.balance.amount == Decimal("99999.99")
 
+    def test_a_zero_amount_gate_check_adds_no_transaction(self):
+        text = (
+            "Dear Customer, Thank you for banking with IDFC FIRST Bank! SGD 0.00 "
+            "has been spent on your IDFC FIRST Bank Credit Card ending in "
+            "XXXX0000 at BUS/MRT via Google Pay on 12-DEC-26 at 11:03 AM. "
+            "Available Credit Limit: INR 99999.99. If you did not authorize this "
+            "transaction, please block your card immediately through the IDFC "
+            "FIRST Bank Mobile Banking App, call 1800-10-888, or SMS BLOCK 0000 "
+            "to 5676732 from your registered mobile number."
+        )
+
+        result = parse_email("idfc", text)
+
+        assert result.email_type == "idfc_cc_zero_amount_notice"
+        assert result.transaction is None
+
 
 class TestIdfcCcCreditAlertParser:
     """Test IDFC FIRST credit card payment received alerts."""
