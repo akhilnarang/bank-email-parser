@@ -166,7 +166,7 @@ class IdfcCcZeroAmountNoticeParser(BaseEmailParser):
         match = IdfcCcDebitAlertParser._pattern.search(text)
         if not match or parse_amount(match.group("amount")) != 0:
             raise ParseError("Not an IDFC CC alert for 0.00.")
-        return ParsedEmail(email_type=self.email_type, bank=self.bank)
+        return ParsedEmail(email_type=self.email_type, bank=self.bank, notice=True)
 
 
 class IdfcCcCreditAlertParser(BaseEmailParser):

@@ -378,7 +378,7 @@ class TestIdfcCcDebitAlertParser:
         text = (
             "Dear Customer, Thank you for banking with IDFC FIRST Bank! SGD 0.00 "
             "has been spent on your IDFC FIRST Bank Credit Card ending in "
-            "XXXX0000 at BUS/MRT via Google Pay on 12-DEC-26 at 11:03 AM. "
+            "XXXX0000 at BUS/MRT via Google Pay on 01-SEP-26 at 09:00 AM. "
             "Available Credit Limit: INR 99999.99. If you did not authorize this "
             "transaction, please block your card immediately through the IDFC "
             "FIRST Bank Mobile Banking App, call 1800-10-888, or SMS BLOCK 0000 "
@@ -389,6 +389,8 @@ class TestIdfcCcDebitAlertParser:
 
         assert result.email_type == "idfc_cc_zero_amount_notice"
         assert result.transaction is None
+        assert result.statement is None
+        assert result.notice
 
 
 class TestIdfcCcCreditAlertParser:
