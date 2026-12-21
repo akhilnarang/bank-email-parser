@@ -321,9 +321,19 @@ class TestIdfcCcDebitAlertParser:
     </body></html>
     """
 
-    @pytest.mark.parametrize("currency", ["INR", "SGD"])
-    def test_parses_the_purchase_in_its_currency(self, currency):
-        html = self.SAMPLE_HTML.replace("INR 100.00", f"{currency} 100.00")
+    @pytest.mark.parametrize(
+        ("currency", "spent"),
+        [
+            ("INR", "spent on your"),
+            ("SGD", "spent on your"),
+            # The "Zero Forex Markup" alert of an international purchase.
+            ("THB", "was spent using your"),
+        ],
+    )
+    def test_parses_the_purchase_in_its_currency(self, currency, spent):
+        html = self.SAMPLE_HTML.replace("INR 100.00", f"{currency} 100.00").replace(
+            "spent on your", spent
+        )
 
         result = parse_email("idfc", html)
 
@@ -342,8 +352,6 @@ class TestIdfcCcDebitAlertParser:
         [
             ("SAMPLE MERCHANT", "has been spent on your"),
             ("CAFE via ROMA", "has been spent on your"),
-            # The "Zero Forex Markup" alert of an international purchase.
-            ("SAMPLE MERCHANT", "was spent using your"),
         ],
     )
     def test_parses_the_wallet_template_with_time(self, merchant, spent):
