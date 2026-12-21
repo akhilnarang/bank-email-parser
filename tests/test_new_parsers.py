@@ -321,9 +321,21 @@ class TestIdfcCcDebitAlertParser:
     </body></html>
     """
 
-    @pytest.mark.parametrize("currency", ["INR", "SGD"])
-    def test_parses_the_purchase_in_its_currency(self, currency):
-        html = self.SAMPLE_HTML.replace("INR 100.00", f"{currency} 100.00")
+    # The "Zero Forex Markup" alert of an international purchase, as received.
+    ZERO_FOREX_TEXT = (
+        "Dear Cardmember, Congratulations! You have availed Zero Forex Markup "
+        "on your international transaction. THB 100.00 was spent using your "
+        "IDFC FIRST Bank Credit Card ending XX0000 at SAMPLE MERCHANT on "
+        "01 SEP 2026 at 08:45 PM. Available Limit: INR 99999.99 Didn't make "
+        "this transaction? To block your card, SMS CCBLOCK 0000 to 5676732 ."
+    )
+
+    @pytest.mark.parametrize(
+        ("sample", "currency"),
+        [("SAMPLE_HTML", "INR"), ("SAMPLE_HTML", "SGD"), ("ZERO_FOREX_TEXT", "THB")],
+    )
+    def test_parses_the_purchase_in_its_currency(self, sample, currency):
+        html = getattr(self, sample).replace("INR 100.00", f"{currency} 100.00")
 
         result = parse_email("idfc", html)
 
