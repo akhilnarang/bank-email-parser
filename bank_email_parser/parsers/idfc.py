@@ -89,6 +89,9 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
        at SAMPLE MERCHANT on 15 JAN 2026.'
       'INR 100.00 has been spent on your IDFC FIRST Bank Credit Card ending
        in XXXX1234 at SAMPLE MERCHANT via Google Pay on 15-JAN-26 at 06:35 PM.'
+      'THB 100.00 was spent using your IDFC FIRST Bank Credit Card ending
+       XX1234 at SAMPLE MERCHANT on 15 JAN 2026 at 08:45 PM.'
+       (the "Zero Forex Markup" alert of an international purchase)
 
     The text after the last "via" names the wallet, such as Google Pay. It is
     not part of the merchant. A foreign purchase states the amount in the purchase currency
@@ -99,8 +102,8 @@ class IdfcCcDebitAlertParser(BaseEmailParser):
     email_type = "idfc_cc_debit_alert"
 
     _pattern = re.compile(
-        r"(?P<currency>[A-Z]{3})\s*(?P<amount>[\d,.]+)\s+(?:has\s+been\s+)?"
-        r"spent\s+on\s+your\s+(?i:IDFC\s+FIRST\s+BANK)\s+Credit\s+Card\s+"
+        r"(?P<currency>[A-Z]{3})\s*(?P<amount>[\d,.]+)\s+(?:has\s+been\s+|was\s+)?"
+        r"spent\s+(?:on|using)\s+your\s+(?i:IDFC\s+FIRST\s+BANK)\s+Credit\s+Card\s+"
         r"ending\s+(?:in\s+)?(?P<card>\S+)\s+"
         r"at\s+(?P<merchant>.{1,300}?)(?:\s+via\s+(?:(?!\svia\s).){1,60}?)?\s+"
         r"on\s+(?P<date>\d{1,2}\s+[A-Z]{3}\s+\d{4}|\d{2}-[A-Z]{3}-\d{2})"
