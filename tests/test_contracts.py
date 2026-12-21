@@ -144,12 +144,23 @@ def test_hsbc_invalid_time_does_not_degrade_to_midnight() -> None:
     assert result.transaction.transaction_time is None
 
 
-def test_indusind_cc_payment_parser_still_sets_transaction_date() -> None:
-    html = """
+@pytest.mark.parametrize(
+    ("card_text", "card_mask"),
+    [
+        ("", None),
+        # The newer email names the card.
+        (" ending 0000", "0000"),
+    ],
+)
+def test_indusind_cc_payment_parser_still_sets_transaction_date(
+    card_text, card_mask
+) -> None:
+    html = f"""
     <html><body>
       <p>
-        Thank you for your Payment of INR 1,500.00 towards your IndusInd Bank Credit Card.
-        Your payment is credited to your Credit Card account on 15/01/2026.
+        Thank you for your Payment of INR 1,500.00 towards your IndusInd Bank
+        Credit Card{card_text}. Your payment is credited to your Credit Card
+        account on 15/01/2026.
       </p>
     </body></html>
     """
@@ -159,6 +170,7 @@ def test_indusind_cc_payment_parser_still_sets_transaction_date() -> None:
     assert result.email_type == "indusind_cc_payment_alert"
     assert result.transaction is not None
     assert result.transaction.transaction_date == date(2026, 1, 15)
+    assert result.transaction.card_mask == card_mask
 
 
 def test_slice_cc_payment_alert_declares_identifies_by_none() -> None:
