@@ -34,17 +34,21 @@ class IndusindCcPaymentAlertParser(BaseEmailParser):
 
     Matches: 'Thank you for your Payment of INR X towards your IndusInd Bank Credit Card.
     Your payment is credited to your Credit Card account on DD/MM/YYYY.'
+
+    A newer email adds the card: '... Credit Card ending 1234. ...'. The
+    parser keeps that card mask when the email gives it.
     """
 
     bank = "indusind"
     email_type = "indusind_cc_payment_alert"
-    # This alert names no merchant and gives no card mask. Thus no field
-    # shows which card the payment belongs to.
+    # This alert names no merchant, and the SMS twin gives no card mask. Thus
+    # no field that both messages share shows which card the payment is for.
     identifies_by = "none"
 
     _pattern = re.compile(
         r"Payment\s+of\s+(?:INR|Rs\.?|₹)\s*(?P<amount>[\d,]+(?:\.\d+)?)\s+"
-        r"towards\s+your\s+IndusInd\s+Bank\s+Credit\s+Card",
+        r"towards\s+your\s+IndusInd\s+Bank\s+Credit\s+Card"
+        r"(?:\s+ending\s+(?P<card>\d+))?",
         re.IGNORECASE,
     )
 
@@ -74,6 +78,7 @@ class IndusindCcPaymentAlertParser(BaseEmailParser):
                 amount=Money(amount=amount),
                 transaction_date=transaction_date,
                 counterparty="Payment received",
+                card_mask=match.group("card"),
                 channel="card",
                 raw_description=match.group(0).strip(),
             ),
